@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LarpClient — Projekty</title>
+  <meta name="description" content="Wszystkie projekty LarpClient: Larp Client, Larpify, Larp Browser i larpfetch. Pobierz albo zajrzyj do kodu na GitHubie.">
+  <meta name="theme-color" content="#080808">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://larpclient.github.io/projects/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="LarpClient — Projekty">
+  <meta property="og:description" content="Launcher Minecrafta, odtwarzacz muzyki, przeglądarka i neofetch dla Windowsa.">
+  <meta property="og:url" content="https://larpclient.github.io/projects/">
+  <style>
+    :root {
+      --bg: #080808;
+      --surface: #111;
+      --surface-2: #161616;
+      --line: rgba(255,255,255,.08);
+      --line-2: rgba(255,255,255,.16);
+      --text: #fff;
+      --muted: #a1a1a1;
+      --dim: #6b6b6b;
+      --gold: #cfae6a;
+      --gold-soft: rgba(207,174,106,.14);
+      --radius: 20px;
+      --ease: cubic-bezier(.16,1,.3,1);
+      --font: "Inter","Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+      --mono: ui-monospace,"Cascadia Mono",Consolas,monospace;
+    }
+    *,*::before,*::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font: 17px/1.6 var(--font); -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    h1,h2,h3 { margin: 0; line-height: 1.1; letter-spacing: -.02em; }
+    p { margin: 0; }
+    ::selection { background: #fff; color: #000; }
+    :focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 8px; }
+    .wrap { width: min(1080px, 100% - 40px); margin-inline: auto; }
+
+    /* header */
+    header { padding: 28px 0; border-bottom: 1px solid var(--line); }
+    header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; }
+    .brand img { width: 34px; height: 34px; }
+    .nav { display: flex; gap: 8px; }
+    .nav a { font-size: 15px; color: var(--muted); padding: 8px 14px; border-radius: 999px; transition: color .2s, background .2s; }
+    .nav a:hover { color: var(--text); background: var(--surface-2); }
+
+    /* hero */
+    .hero { padding: 88px 0 56px; }
+    .eyebrow { font-family: var(--mono); font-size: 13px; color: var(--gold); margin-bottom: 18px; }
+    .hero h1 { font-size: clamp(40px, 6vw, 68px); max-width: 14ch; }
+    .hero p { margin-top: 20px; color: var(--muted); font-size: 19px; max-width: 52ch; }
+
+    /* projects */
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; padding-bottom: 24px; }
+    .card {
+      position: relative; display: flex; flex-direction: column;
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 28px; transition: border-color .25s, transform .35s var(--ease), background .25s;
+    }
+    .card:hover { border-color: var(--line-2); background: var(--surface-2); transform: translateY(-3px); }
+    .card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    .lang { font-family: var(--mono); font-size: 12px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 999px; padding: 3px 10px; }
+    .ver { font-family: var(--mono); font-size: 12px; color: var(--gold); background: var(--gold-soft); border-radius: 999px; padding: 3px 10px; }
+    .card h2 { font-size: 26px; }
+    .card h2 a::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); } /* cała karta klikalna */
+    .card .desc { margin-top: 10px; color: var(--muted); font-size: 16px; flex: 1; }
+    .actions { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600;
+      padding: 10px 16px; border-radius: 12px; border: 1px solid var(--line-2);
+      transition: background .2s, color .2s, border-color .2s;
+    }
+    .btn svg { width: 17px; height: 17px; flex: none; }
+    .btn:hover { background: #fff; color: #000; border-color: #fff; }
+    .btn.primary { background: #fff; color: #000; border-color: #fff; }
+    .btn.primary:hover { background: var(--gold); border-color: var(--gold); }
+
+    /* support */
+    .support { border-top: 1px solid var(--line); padding: 88px 0 96px; }
+    .support-box {
+      display: grid; grid-template-columns: 1.1fr 1fr; gap: 40px; align-items: center;
+      background: linear-gradient(180deg, var(--surface-2), var(--surface));
+      border: 1px solid var(--line); border-radius: 28px; padding: 48px;
+    }
+    .support h2 { font-size: clamp(30px, 4vw, 44px); }
+    .support p { margin-top: 14px; color: var(--muted); max-width: 44ch; }
+    .support-links { display: grid; gap: 12px; }
+    .support-links a {
+      display: flex; align-items: center; gap: 14px; padding: 16px 18px;
+      border: 1px solid var(--line-2); border-radius: 16px; background: var(--bg);
+      transition: border-color .2s, transform .3s var(--ease);
+    }
+    .support-links a:hover { border-color: var(--gold); transform: translateX(4px); }
+    .support-links .ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--gold-soft); color: var(--gold); flex: none; }
+    .support-links .ico svg { width: 21px; height: 21px; }
+    .support-links strong { display: block; font-size: 16px; }
+    .support-links small { color: var(--dim); font-size: 14px; }
+    .support-links .arrow { margin-left: auto; color: var(--dim); }
+
+    footer { border-top: 1px solid var(--line); padding: 28px 0; color: var(--dim); font-size: 14px; }
+    footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    footer a:hover { color: var(--text); }
+
+    @media (max-width: 760px) {
+      .grid, .support-box { grid-template-columns: 1fr; }
+      .support-box { padding: 28px; }
+      .hero { padding: 56px 0 40px; }
+      .nav a:not(:last-child) { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-gh" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></symbol>
+    <symbol id="i-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 19h16"/></symbol>
+    <symbol id="i-web" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></symbol>
+    <symbol id="i-cup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6V8Zm13 2h1.5a2.5 2.5 0 0 1 0 5H17M8 2v3M12 2v3"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7.5-4.6-9.3-9.2C1.5 7.6 3.6 4 7.1 4c2 0 3.4 1.1 4.9 2.9C13.5 5.1 14.9 4 16.9 4c3.5 0 5.6 3.6 4.4 6.8C19.5 15.4 12 20 12 20Z"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h4"/></symbol>
+  </svg>
+
+  <header>
+    <div class="wrap">
+      <a class="brand" href="./"><img src="assets/logo-mark.svg" alt="">LarpClient</a>
+      <nav class="nav">
+        <a href="#projekty">Projekty</a>
+        <a href="#wsparcie">Wesprzyj</a>
+        <a href="https://github.com/LarpClient" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <div class="eyebrow">// projekty</div>
+        <h1>Wszystko, co zrobiłem.</h1>
+        <p>Darmowe aplikacje na Windowsa — od launchera Minecrafta po odtwarzacz muzyki. Kliknij kartę, żeby przejść do pobierania, albo zajrzyj do kodu na GitHubie.</p>
+      </div>
+    </section>
+
+    <section id="projekty" class="wrap grid">
+      <!-- Projekt: Larp Client -->
+      <article class="card" data-repo="larp-client">
+        <div class="card-top"><span class="lang">Launcher · Minecraft</span><span class="ver">v3.19.0</span></div>
+        <h2><a href="https://larpclient.github.io/">Larp Client</a></h2>
+        <p class="desc">Szybki, nowoczesny launcher Minecraft: Java Edition. Vanilla, Fabric, Quilt, Forge i NeoForge, mody i modpacki z Modrinth, aktualizacja modów jednym kliknięciem.</p>
+        <div class="actions">
+          <a class="btn primary" href="https://github.com/LarpClient/larp-client/releases/latest" target="_blank" rel="noopener"><svg><use href="#i-dl"/></svg>Pobierz</a>
+          <a class="btn" href="https://larpclient.github.io/"><svg><use href="#i-web"/></svg>Strona</a>
+          <a class="btn" href="https://github.com/LarpClient/larp-client" target="_blank" rel="noopener"><svg><use href="#i-gh"/></svg>GitHub</a>
+        </div>
+      </article>
+
+      <!-- Projekt: Larpify -->
+      <article class="card" data-repo="larpify">
+        <div class="card-top"><span class="lang">TypeScript · Tauri</span><span class="ver">v1.11.0</span></div>
+        <h2><a href="https://larpclient.github.io/larpify/">Larpify</a></h2>
+        <p class="desc">Your music. Your rules. Odtwarzacz muzyki z synchronizowanymi tekstami, 7 motywami, kolejką priorytetową, paletą Ctrl+K i Discord RPC.</p>
+        <div class="actions">
+          <a class="btn primary" href="https://github.com/LarpClient/larpify/releases/latest" target="_blank" rel="noopener"><svg><use href="#i-dl"/></svg>Pobierz</a>
+          <a class="btn" href="https://larpclient.github.io/larpify/"><svg><use href="#i-web"/></svg>Strona</a>
+          <a class="btn" href="https://github.com/LarpClient/larpify" target="_blank" rel="noopener"><svg><use href="#i-gh"/></svg>GitHub</a>
+        </div>
+      </article>
+
+      <!-- Projekt: Larp Browser -->
+      <article class="card" data-repo="larp-browser">
+        <div class="card-top"><span class="lang">Rust · WebView2</span><span class="ver">v0.2.0</span></div>
+        <h2><a href="https://github.com/LarpClient/larp-browser" target="_blank" rel="noopener">Larp Browser</a></h2>
+        <p class="desc">Lekka przeglądarka na Windowsa napisana w Rust. Wbudowany adblock, obsługa rozszerzeń Chrome i menedżer haseł.</p>
+        <div class="actions">
+          <a class="btn primary" href="https://github.com/LarpClient/larp-browser/releases/latest" target="_blank" rel="noopener"><svg><use href="#i-dl"/></svg>Pobierz</a>
+          <a class="btn" href="https://github.com/LarpClient/larp-browser" target="_blank" rel="noopener"><svg><use href="#i-gh"/></svg>GitHub</a>
+        </div>
+      </article>
+
+      <!-- Projekt: larpfetch -->
+      <article class="card" data-repo="larpfetch">
+        <div class="card-top"><span class="lang">Rust · CLI</span><span class="ver">v1.0.0</span></div>
+        <h2><a href="https://larpclient.github.io/larpfetch/">larpfetch</a></h2>
+        <p class="desc">neofetch dla Windowsa — Windows Larp Edition. Informacje o systemie w terminalu, szybko i ładnie.</p>
+        <div class="actions">
+          <a class="btn primary" href="https://github.com/LarpClient/larpfetch/releases/latest" target="_blank" rel="noopener"><svg><use href="#i-dl"/></svg>Pobierz</a>
+          <a class="btn" href="https://larpclient.github.io/larpfetch/"><svg><use href="#i-web"/></svg>Strona</a>
+          <a class="btn" href="https://github.com/LarpClient/larpfetch" target="_blank" rel="noopener"><svg><use href="#i-gh"/></svg>GitHub</a>
+        </div>
+      </article>
+    </section>
+
+    <section id="wsparcie" class="support">
+      <div class="wrap">
+        <div class="support-box">
+          <div>
+            <div class="eyebrow">// wsparcie</div>
+            <h2>Postaw mi kawę</h2>
+            <p>Wszystkie projekty są darmowe i robię je po godzinach. Jeśli któryś Ci się przydał, możesz wesprzeć dalszy rozwój — każda kawa się liczy.</p>
+          </div>
+          <!--
+            LINKI DO WSPARCIA — podmień "#" na swoje adresy, np.:
+              https://buymeacoffee.com/TWOJNICK
+              https://ko-fi.com/TWOJNICK
+              https://paypal.me/TWOJNICK   (albo tipply / zrzutka / patronite)
+          -->
+          <div class="support-links">
+            <a href="#" target="_blank" rel="noopener">
+              <span class="ico"><svg><use href="#i-cup"/></svg></span>
+              <span><strong>Buy Me a Coffee</strong><small>Postaw jedną kawę</small></span>
+              <span class="arrow">→</span>
+            </a>
+            <a href="#" target="_blank" rel="noopener">
+              <span class="ico"><svg><use href="#i-heart"/></svg></span>
+              <span><strong>Ko-fi</strong><small>Jednorazowo lub co miesiąc</small></span>
+              <span class="arrow">→</span>
+            </a>
+            <a href="#" target="_blank" rel="noopener">
+              <span class="ico"><svg><use href="#i-card"/></svg></span>
+              <span><strong>PayPal</strong><small>Dowolna kwota</small></span>
+              <span class="arrow">→</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 LarpClient</span>
+      <a href="https://github.com/LarpClient" target="_blank" rel="noopener">github.com/LarpClient</a>
+    </div>
+  </footer>
+
+  <script>
+    // Linki "#" (jeszcze nieuzupełnione) nie otwierają pustej karty.
+    document.querySelectorAll('.support-links a[href="#"]').forEach(a => {
+      a.removeAttribute('target');
+      a.addEventListener('click', e => e.preventDefault());
+    });
+
+    // Aktualne wersje pobierane z GitHuba (w HTML jest wersja zapasowa).
+    document.querySelectorAll('.card[data-repo]').forEach(async card => {
+      try {
+        const r = await fetch(`https://api.github.com/repos/LarpClient/${card.dataset.repo}/releases/latest`);
+        if (!r.ok) return;
+        const { tag_name } = await r.json();
+        if (tag_name) card.querySelector('.ver').textContent = tag_name;
+      } catch {}
+    });
+  </script>
+</body>
+</html>
