@@ -1,0 +1,7 @@
+package android.util;
+
+/** Zamiennik na komputer, tylko do testów. */
+public class Base64 {
+    public static final int NO_WRAP = 2;
+    public static String encodeToString(byte[] b, int flags) { return java.util.Base64.getEncoder().encodeToString(b); }
+}
