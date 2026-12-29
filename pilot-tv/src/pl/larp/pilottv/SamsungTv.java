@@ -79,6 +79,10 @@ final class SamsungTv {
         if (data != null) p.put("DataOfCmd", data);
         if (option != null) p.put("Option", option);
         p.put("TypeOfRemote", type);
+        transmit(p);
+    }
+
+    private void transmit(JSONObject p) throws Exception {
         String json = new JSONObject().put("method", "ms.remote.control").put("params", p).toString();
         connect();
         MiniWebSocket s = ws;
@@ -94,6 +98,13 @@ final class SamsungTv {
     }
 
     void key(String key) throws Exception { send("Click", key, "false", "SendRemoteKey"); }
+
+    /** Przesuwa kursor (np. w przeglądarce TV) o podaną liczbę punktów. */
+    void move(int dx, int dy) throws Exception {
+        JSONObject position = new JSONObject().put("x", dx).put("y", dy).put("Time", "0");
+        transmit(new JSONObject().put("Cmd", "Move").put("Position", position)
+                .put("TypeOfRemote", "ProcessMouseDevice"));
+    }
 
     /** Wpisuje tekst, gdy na TV otwarta jest klawiatura. */
     void text(String text) throws Exception {

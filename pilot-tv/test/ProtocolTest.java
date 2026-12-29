@@ -23,6 +23,8 @@ public class ProtocolTest {
         check(!tv.connected(), "wykrycie zerwania");
         tv.key("KEY_HOME");
         check(tv.connected(), "ponowne połączenie");
+        tv.move(12, -7);
+        Thread.sleep(300);
         tv.disconnect();
 
         SamsungTv wrong = new SamsungTv("127.0.0.1", tv.token, "00");

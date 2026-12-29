@@ -61,7 +61,9 @@ def client(ctx, raw):
             if p.get("DataOfCmd") == "DROP":
                 c.shutdown(socket.SHUT_RDWR)
                 return
-            if p["TypeOfRemote"] == "SendInputString":
+            if p["TypeOfRemote"] == "ProcessMouseDevice":
+                LOG.append(f"move {p['Position']['x']} {p['Position']['y']}")
+            elif p["TypeOfRemote"] == "SendInputString":
                 LOG.append("text " + base64.b64decode(p["Cmd"]).decode())
             elif p["TypeOfRemote"] == "SendRemoteKey":
                 assert p["Cmd"] == "Click"
@@ -89,7 +91,7 @@ def main():
                         str(ws.getsockname()[1]), str(rest.server_port)], timeout=60)
     print("TV odebrał:", LOG)
     assert r.returncode == 0
-    assert LOG == ["KEY_VOLUP", "text zażółć", "launch 111299001912", "KEY_HOME"], LOG
+    assert LOG == ["KEY_VOLUP", "text zażółć", "launch 111299001912", "KEY_HOME", "move 12 -7"], LOG
     print("WSZYSTKO OK")
 
 

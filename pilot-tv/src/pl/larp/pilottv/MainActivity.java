@@ -32,7 +32,9 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private SamsungTv tv;
     private TextView title, status;
-    private boolean scanning;
+    private boolean scanning, moveQueued;
+    private float moveX, moveY;
+    private View dpad, touchpad;
 
     /** Akcja na TV wykonywana w tle. */
     private interface Job { void run(SamsungTv t) throws Exception; }
@@ -404,14 +406,22 @@ public class MainActivity extends Activity {
         root.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout r = row(root, 64);
-        cell(r, icon(R.drawable.power, RED, "Zasilanie", new Runnable() { public void run() { power(); } }), 62, 62);
-        cell(r, icon(R.drawable.source, FG, "Źródło", send("KEY_SOURCE")), 62, 62);
-        cell(r, icon(R.drawable.keyboard, FG, "Klawiatura", new Runnable() { public void run() { typeDialog(); } }), 62, 62);
-        cell(r, icon(R.drawable.grid, FG, "Więcej", new Runnable() { public void run() { moreDialog(); } }), 62, 62);
+        cell(r, icon(R.drawable.power, RED, "Zasilanie", new Runnable() { public void run() { power(); } }), 56, 56);
+        cell(r, icon(R.drawable.source, FG, "Źródło", send("KEY_SOURCE")), 56, 56);
+        cell(r, icon(R.drawable.keyboard, FG, "Klawiatura", new Runnable() { public void run() { typeDialog(); } }), 56, 56);
+        cell(r, icon(R.drawable.grid, FG, "Więcej", new Runnable() { public void run() { moreDialog(); } }), 56, 56);
+        cell(r, icon(R.drawable.mouse, FG, "Myszka", new Runnable() { public void run() { toggleMouse(); } }), 56, 56);
 
         LinearLayout.LayoutParams pad = new LinearLayout.LayoutParams(dp(250), dp(250));
         pad.topMargin = dp(16);
-        root.addView(new DPad(this), pad);
+        dpad = new DPad(this);
+        touchpad = touchpad();
+        touchpad.setVisibility(View.GONE);
+        FrameLayout center = new FrameLayout(this);
+        center.addView(dpad, new FrameLayout.LayoutParams(dp(250), dp(250), Gravity.CENTER));
+        center.addView(touchpad, new FrameLayout.LayoutParams(-1, -1));
+        pad.width = -1;
+        root.addView(center, pad);
 
         r = row(root, 62);
         cell(r, icon(R.drawable.back, FG, "Wstecz", send("KEY_RETURN")), 84, 56);
@@ -446,6 +456,103 @@ public class MainActivity extends Activity {
         scroll.addView(root);
         return scroll;
     }
+
+    private void toggleMouse() {
+        boolean mouse = touchpad.getVisibility() != View.VISIBLE;
+        touchpad.setVisibility(mouse ? View.VISIBLE : View.GONE);
+        dpad.setVisibility(mouse ? View.INVISIBLE : View.VISIBLE);
+    }
+
+    /** Jeden palec rusza kursorem, stuknięcie klika, dwa palce przewijają. */
+    private View touchpad() {
+        final TextView pad = text("Przesuń palcem: kursor\nStuknij: klik\nDwa palce góra/dół: przewijanie", 13, DIM);
+        pad.setBackground(round(CARD, 24));
+        final int slop = ViewConfiguration.get(this).getScaledTouchSlop();
+        pad.setOnTouchListener(new View.OnTouchListener() {
+            private float startX, startY, lastX, lastY;
+            private boolean moved, scrolling;
+            private long downAt;
+
+            public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                        startX = lastX = e.getX();
+                        startY = lastY = e.getY();
+                        moved = scrolling = false;
+                        downAt = e.getEventTime();
+                        break;
+                    case MotionEvent.ACTION_POINTER_DOWN:
+                        scrolling = true;
+                        lastY = e.getY(0);
+                        break;
+                    case MotionEvent.ACTION_MOVE:
+                        if (scrolling) {
+                            if (e.getPointerCount() < 2) break;
+                            float dy = e.getY(0) - lastY;
+                            if (Math.abs(dy) > dp(30)) {
+                                key(dy > 0 ? "KEY_UP" : "KEY_DOWN");
+                                lastY = e.getY(0);
+                            }
+                            break;
+                        }
+                        if (!moved && Math.hypot(e.getX() - startX, e.getY() - startY) > slop) moved = true;
+                        if (moved) moveCursor((e.getX() - lastX) * 1.6f / density(), (e.getY() - lastY) * 1.6f / density());
+                        lastX = e.getX();
+                        lastY = e.getY();
+                        break;
+                    case MotionEvent.ACTION_UP:
+                        if (!moved && !scrolling && e.getEventTime() - downAt < 400) {
+                            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                            key("KEY_ENTER");
+                        }
+                        break;
+                }
+                return true;
+            }
+        });
+        return pad;
+    }
+
+    private float density() { return getResources().getDisplayMetrics().density; }
+
+    // Ruchy palca zbieramy i wysyłamy paczkami, żeby nie zapchać połączenia.
+    private void moveCursor(float dx, float dy) {
+        moveX += dx;
+        moveY += dy;
+        if (!moveQueued) {
+            moveQueued = true;
+            ui.postDelayed(flushMove, 30);
+        }
+    }
+
+    private final Runnable flushMove = new Runnable() {
+        public void run() {
+            final int dx = Math.round(moveX), dy = Math.round(moveY);
+            moveX -= dx;
+            moveY -= dy;
+            final SamsungTv t = tv;
+            if (t == null || (dx == 0 && dy == 0)) {
+                moveQueued = false;
+                return;
+            }
+            io.execute(new Runnable() {
+                public void run() {
+                    try {
+                        t.move(dx, dy);
+                    } catch (Exception e) {
+                        post("Brak połączenia z TV", RED);
+                    }
+                    ui.post(new Runnable() {
+                        public void run() {
+                            moveQueued = false;
+                            if (Math.abs(moveX) >= 1 || Math.abs(moveY) >= 1) moveCursor(0, 0);
+                        }
+                    });
+                }
+            });
+        }
+    };
 
     private void typeDialog() {
         final EditText input = new EditText(this);
