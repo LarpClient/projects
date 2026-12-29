@@ -459,8 +459,9 @@ public class MainActivity extends Activity {
         ads.setOnLongClickListener(new View.OnLongClickListener() {
             public boolean onLongClick(View v) { pairYouTube(); return true; }
         });
-        r = row(root, 52);
-        r.addView(ads, new LinearLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams adsSize = new LinearLayout.LayoutParams(-1, dp(52));
+        adsSize.topMargin = dp(10);
+        root.addView(ads, 1, adsSize); // tuż pod nazwą TV, widoczne bez przewijania
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(BG);
