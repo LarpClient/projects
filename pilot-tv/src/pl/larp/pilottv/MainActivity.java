@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -12,6 +14,7 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -35,6 +38,7 @@ public class MainActivity extends Activity {
     private boolean scanning, moveQueued;
     private float moveX, moveY;
     private View dpad, touchpad;
+    private TextView ads;
 
     /** Akcja na TV wykonywana w tle. */
     private interface Job { void run(SamsungTv t) throws Exception; }
@@ -450,11 +454,104 @@ public class MainActivity extends Activity {
         cell(r, app("Prime", 0xff1369a8, "3201910019365"), 80, 46);
         cell(r, app("Disney+", 0xff14307a, "3201901017640"), 80, 46);
 
+        ads = text("", 14, FG);
+        press(ads, new Runnable() { public void run() { toggleAds(); } }, false);
+        ads.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View v) { pairYouTube(); return true; }
+        });
+        r = row(root, 52);
+        r.addView(ads, new LinearLayout.LayoutParams(-1, -1));
+
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(BG);
         scroll.setFillViewport(true);
         scroll.addView(root);
         return scroll;
+    }
+
+    // ---------- Reklamy na YouTube ----------
+
+    private final Runnable showAds = new Runnable() {
+        public void run() {
+            boolean on = prefs.getBoolean("ytOn", false);
+            String state = AdSkipService.status.isEmpty() ? "włączone" : AdSkipService.status;
+            if (AdSkipService.skipped > 0) state += " · pominięte: " + AdSkipService.skipped;
+            ads.setText(on ? "Pomijaj reklamy: WŁ\n" + state : "Pomijaj reklamy na YouTube: WYŁ");
+            ads.setBackground(round(on ? 0xff1f5c40 : KEY, 24));
+            ui.postDelayed(this, 1000);
+        }
+    };
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (prefs.getBoolean("ytOn", false)) startAds();
+        showAds.run();
+    }
+
+    @Override protected void onPause() {
+        ui.removeCallbacks(showAds);
+        super.onPause();
+    }
+
+    private void toggleAds() {
+        if (prefs.getString("ytScreen", "").isEmpty()) {
+            pairYouTube();
+            return;
+        }
+        boolean on = !prefs.getBoolean("ytOn", false);
+        prefs.edit().putBoolean("ytOn", on).apply();
+        if (on) startAds();
+        else stopService(new Intent(this, AdSkipService.class));
+        ui.removeCallbacks(showAds);
+        showAds.run();
+    }
+
+    private void startAds() {
+        // Android 13+ pyta o zgodę na powiadomienia
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED
+                && !prefs.getBoolean("askedNotify", false)) {
+            prefs.edit().putBoolean("askedNotify", true).apply();
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+        }
+        startService(new Intent(this, AdSkipService.class));
+    }
+
+    private void pairYouTube() {
+        final EditText input = new EditText(this);
+        input.setHint("12 cyfr");
+        input.setInputType(InputType.TYPE_CLASS_PHONE);
+        new AlertDialog.Builder(this).setTitle("Kod z YouTube na TV")
+                .setMessage("Na telewizorze: YouTube → Ustawienia → Połącz za pomocą kodu TV")
+                .setView(input)
+                .setNegativeButton("Anuluj", null)
+                .setPositiveButton("Połącz", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        final String code = input.getText().toString();
+                        ads.setText("Parowanie z YouTube…");
+                        new Thread(new Runnable() {
+                            public void run() {
+                                try {
+                                    final YouTubeLounge.Screen s = YouTubeLounge.pair(code);
+                                    ui.post(new Runnable() {
+                                        public void run() {
+                                            prefs.edit().putString("ytScreen", s.id).putBoolean("ytOn", true).apply();
+                                            startAds();
+                                            Toast.makeText(MainActivity.this, "Połączono: " + s.name, Toast.LENGTH_LONG).show();
+                                        }
+                                    });
+                                } catch (Exception e) {
+                                    ui.post(new Runnable() {
+                                        public void run() {
+                                            Toast.makeText(MainActivity.this,
+                                                    "Nie udało się. Sprawdź kod i internet.", Toast.LENGTH_LONG).show();
+                                        }
+                                    });
+                                }
+                            }
+                        }).start();
+                    }
+                }).show();
     }
 
     private void toggleMouse() {
