@@ -21,6 +21,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.speech.RecognizerIntent;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
 import java.net.*;
@@ -31,6 +32,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private static final int BG = 0xff0b0b0d, CARD = 0xff1d1d21, KEY = 0xff2c2c32, FG = 0xfff2f2f4,
             DIM = 0xff8b8b94, RED = 0xffe5484d, GREEN = 0xff3dd68c, YELLOW = 0xfff5c542;
+    private static final int[] ACCENTS = {0xffc93c43, 0xff2f6fdb, 0xff1f8f5f, 0xff7b4fd0, 0xffc96a1e};
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -41,7 +43,10 @@ public class MainActivity extends Activity {
     private float moveX, moveY;
     private View dpad, touchpad;
     private TextView ads;
-    private LinearLayout appRow;
+    private LinearLayout appGrid;
+    private View[] pages;
+    private TextView[] tabs;
+    private int page, accent;
     private Extras extras;
 
     /** Akcja na TV wykonywana w tle. */
@@ -52,8 +57,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("tv", MODE_PRIVATE);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
-        extras = new Extras(this, new Runnable() { public void run() { fillApps(); } },
-                new Runnable() { public void run() { pairYouTube(); } });
+        extras = new Extras(this, new Runnable() { public void run() { fillApps(); } });
         setContentView(build());
         load();
         if (tv == null) pickTv();
@@ -306,6 +310,10 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    private static void squeeze(View v, boolean down) {
+        v.animate().scaleX(down ? 0.92f : 1f).scaleY(down ? 0.92f : 1f).alpha(down ? 0.65f : 1f).setDuration(90);
+    }
+
     /** Dotyk z wibracją; przy repeat przytrzymanie powtarza akcję. */
     private void press(View v, final Runnable action, boolean repeat) {
         v.setClickable(true);
@@ -318,8 +326,8 @@ public class MainActivity extends Activity {
             });
             v.setOnTouchListener(new View.OnTouchListener() {
                 public boolean onTouch(View view, MotionEvent e) {
-                    if (e.getAction() == MotionEvent.ACTION_DOWN) view.setAlpha(0.55f);
-                    else if (e.getAction() != MotionEvent.ACTION_MOVE) view.setAlpha(1f);
+                    if (e.getAction() == MotionEvent.ACTION_DOWN) squeeze(view, true);
+                    else if (e.getAction() != MotionEvent.ACTION_MOVE) squeeze(view, false);
                     return false;
                 }
             });
@@ -335,12 +343,12 @@ public class MainActivity extends Activity {
             public boolean onTouch(View view, MotionEvent e) {
                 if (e.getAction() == MotionEvent.ACTION_DOWN) {
                     view.getParent().requestDisallowInterceptTouchEvent(true);
-                    view.setAlpha(0.55f);
+                    squeeze(view, true);
                     view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                     action.run();
                     ui.postDelayed(again, 450);
                 } else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
-                    view.setAlpha(1f);
+                    squeeze(view, false);
                     ui.removeCallbacks(again);
                 }
                 return true;
@@ -392,35 +400,68 @@ public class MainActivity extends Activity {
         return l;
     }
 
-    /** Skróty na dole; przytrzymanie zmienia aplikację. */
+    // ---------- Aplikacje ----------
+
+    /** Kafelki skrótów; przytrzymanie zmienia albo usuwa. */
     private void fillApps() {
-        appRow.removeAllViews();
+        appGrid.removeAllViews();
         List<Apps.App> apps = extras.shortcuts();
-        for (int i = 0; i < apps.size(); i++) {
+        LinearLayout r = null;
+        for (int i = 0; i <= apps.size(); i++) {
+            if (i % 3 == 0) r = row(appGrid, 104);
+            if (i == apps.size()) {
+                cell(r, tile("+", "Dodaj", KEY, new Runnable() { public void run() { extras.addShortcut(); } }), -1, 104);
+                break;
+            }
             final Apps.App a = apps.get(i);
             final int index = i;
-            TextView t = text(a.name, 13, Color.WHITE);
-            t.setTypeface(Typeface.DEFAULT_BOLD);
-            t.setMaxLines(1);
-            t.setBackground(round(colorFor(a.name), 14));
-            press(t, new Runnable() { public void run() { launch(a.id); } }, false);
+            String sign = a.name.startsWith("YouTube") ? "▶" : a.name.substring(0, a.name.offsetByCodePoints(0, 1));
+            View t = tile(sign, a.name, colorFor(a.name), new Runnable() { public void run() { launch(a.id); } });
             t.setOnLongClickListener(new View.OnLongClickListener() {
                 public boolean onLongClick(View v) {
                     extras.changeShortcut(index);
                     return true;
                 }
             });
-            cell(appRow, t, 80, 46);
+            cell(r, t, -1, 104);
         }
+        for (int i = 0; i < appGrid.getChildCount(); i++) {
+            LinearLayout line = (LinearLayout) appGrid.getChildAt(i);
+            while (line.getChildCount() < 3) cell(line, new View(this), -1, 104);
+            for (int j = 0; j < 3; j++) line.getChildAt(j).setPadding(dp(5), 0, dp(5), 0);
+        }
+    }
+
+    private View tile(String sign, String name, int color, Runnable action) {
+        LinearLayout l = box(LinearLayout.VERTICAL);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{lighten(color), color});
+        g.setCornerRadius(dp(22));
+        l.setBackground(g);
+        TextView big = text(sign, 32, Color.WHITE);
+        big.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView small = text(name, 12, Color.WHITE);
+        small.setMaxLines(1);
+        small.setEllipsize(TextUtils.TruncateAt.END);
+        small.setPadding(dp(6), 0, dp(6), 0);
+        l.addView(big);
+        l.addView(small);
+        press(l, action, false);
+        return l;
+    }
+
+    private static int lighten(int c) {
+        return Color.rgb((Color.red(c) * 3 + 255) / 4, (Color.green(c) * 3 + 255) / 4, (Color.blue(c) * 3 + 255) / 4);
     }
 
     private static int colorFor(String name) {
         if (name.startsWith("YouTube")) return 0xffc4161c;
-        if (name.startsWith("Netflix")) return 0xff831010;
+        if (name.startsWith("Netflix")) return 0xff7a0b10;
         if (name.startsWith("Prime")) return 0xff1369a8;
         if (name.startsWith("Disney")) return 0xff14307a;
         if (name.startsWith("Spotify")) return 0xff147a3d;
-        return KEY;
+        if (name.startsWith("Twitch")) return 0xff6b33b5;
+        return 0xff3a3a44;
     }
 
     private void voice() {
@@ -443,90 +484,202 @@ public class MainActivity extends Activity {
         run(new Job() { public void run(SamsungTv t) throws Exception { t.text(s); } });
     }
 
-    private void tool(LinearLayout r, String label, Runnable action) {
-        TextView t = text(label, 13, FG);
-        t.setBackground(round(KEY, 20));
-        press(t, action, false);
-        cell(r, t, 80, 40);
-    }
+    // ---------- Układ ----------
 
     private View build() {
+        accent = ACCENTS[Math.min(ACCENTS.length - 1, prefs.getInt("accent", 0))];
         LinearLayout root = box(LinearLayout.VERTICAL);
-        root.setPadding(dp(14), dp(10), dp(14), dp(16));
-        root.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        root.setBackgroundColor(BG);
+        root.setPadding(dp(12), dp(8), dp(12), dp(8));
 
         LinearLayout header = box(LinearLayout.VERTICAL);
         header.setBackground(round(CARD, 20));
-        header.setPadding(dp(12), dp(10), dp(12), dp(10));
-        title = text("Wybierz telewizor", 19, FG);
-        status = text("", 13, DIM);
+        header.setPadding(dp(12), dp(8), dp(12), dp(8));
+        title = text("Wybierz telewizor", 18, FG);
+        title.setMaxLines(1);
+        status = text("", 12, DIM);
+        status.setMaxLines(1);
         header.addView(title);
         header.addView(status);
         press(header, new Runnable() { public void run() { pickTv(); } }, false);
         root.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout tools = row(root, 40);
-        tool(tools, "Głos", new Runnable() { public void run() { voice(); } });
-        tool(tools, "Aplikacje", new Runnable() { public void run() { extras.allApps(); } });
-        tool(tools, "Makra", new Runnable() { public void run() { extras.macroList(); } });
-        tool(tools, "Opcje", new Runnable() { public void run() { extras.options(); } });
+        FrameLayout content = new FrameLayout(this);
+        root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        pages = new View[]{remotePage(), appsPage(), settingsPage()};
+        for (View page : pages) content.addView(page, new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout r = row(root, 64);
+        LinearLayout bar = box(LinearLayout.HORIZONTAL);
+        bar.setBackground(round(CARD, 28));
+        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        String[] names = {"Pilot", "Apki", "Ustawienia"};
+        tabs = new TextView[names.length];
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            tabs[i] = text(names[i], 14, FG);
+            tabs[i].setTypeface(Typeface.DEFAULT_BOLD);
+            press(tabs[i], new Runnable() { public void run() { showPage(index); } }, false);
+            bar.addView(tabs[i], new LinearLayout.LayoutParams(0, -1, 1));
+        }
+        root.addView(bar, new LinearLayout.LayoutParams(-1, dp(56)));
+        showPage(page);
+        return root;
+    }
+
+    private void showPage(int index) {
+        boolean changed = index != page;
+        page = index;
+        for (int i = 0; i < pages.length; i++) {
+            pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
+            tabs[i].setBackground(i == index ? round(accent, 22) : null);
+        }
+        if (changed) {
+            pages[index].setAlpha(0f);
+            pages[index].animate().alpha(1f).setDuration(160);
+        }
+    }
+
+    /** Pilot mieści się na ekranie bez przewijania: krzyżak bierze resztę wysokości. */
+    private View remotePage() {
+        LinearLayout p = box(LinearLayout.VERTICAL);
+
+        LinearLayout r = row(p, 56);
         cell(r, icon(R.drawable.power, RED, "Zasilanie", new Runnable() { public void run() { power(); } }), 56, 56);
         cell(r, icon(R.drawable.source, FG, "Źródło", send("KEY_SOURCE")), 56, 56);
         cell(r, icon(R.drawable.keyboard, FG, "Klawiatura", new Runnable() { public void run() { typeDialog(); } }), 56, 56);
-        cell(r, icon(R.drawable.grid, FG, "Więcej", new Runnable() { public void run() { moreDialog(); } }), 56, 56);
+        cell(r, icon(R.drawable.mic, FG, "Głos", new Runnable() { public void run() { voice(); } }), 56, 56);
         cell(r, icon(R.drawable.mouse, FG, "Myszka", new Runnable() { public void run() { toggleMouse(); } }), 56, 56);
 
-        LinearLayout.LayoutParams pad = new LinearLayout.LayoutParams(dp(220), dp(220));
-        pad.topMargin = dp(16);
         dpad = new DPad(this);
         touchpad = touchpad();
         touchpad.setVisibility(View.GONE);
         FrameLayout center = new FrameLayout(this);
-        center.addView(dpad, new FrameLayout.LayoutParams(dp(220), dp(220), Gravity.CENTER));
+        center.addView(dpad, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         center.addView(touchpad, new FrameLayout.LayoutParams(-1, -1));
-        pad.width = -1;
-        root.addView(center, pad);
+        LinearLayout.LayoutParams pad = new LinearLayout.LayoutParams(-1, 0, 1);
+        pad.topMargin = dp(10);
+        p.addView(center, pad);
 
-        r = row(root, 62);
-        cell(r, icon(R.drawable.back, FG, "Wstecz", send("KEY_RETURN")), 84, 56);
-        cell(r, icon(R.drawable.home, FG, "Ekran główny", send("KEY_HOME")), 84, 56);
-        cell(r, icon(R.drawable.menu, FG, "Menu", send("KEY_MENU")), 84, 56);
+        r = row(p, 50);
+        cell(r, icon(R.drawable.back, FG, "Wstecz", send("KEY_RETURN")), 76, 50);
+        cell(r, icon(R.drawable.home, FG, "Ekran główny", send("KEY_HOME")), 76, 50);
+        cell(r, icon(R.drawable.menu, FG, "Menu", send("KEY_MENU")), 76, 50);
+        cell(r, icon(R.drawable.grid, FG, "Cyfry i więcej", new Runnable() { public void run() { moreDialog(); } }), 76, 50);
 
-        r = row(root, 168);
-        cell(r, rocker("VOL", "KEY_VOLUP", "KEY_VOLDOWN"), 80, 168);
+        r = row(p, 150);
+        cell(r, rocker("VOL", "KEY_VOLUP", "KEY_VOLDOWN"), 76, 150);
         LinearLayout mid = box(LinearLayout.VERTICAL);
-        mid.addView(icon(R.drawable.mute, FG, "Wycisz", send("KEY_MUTE")), new LinearLayout.LayoutParams(dp(62), dp(62)));
-        LinearLayout.LayoutParams amb = new LinearLayout.LayoutParams(dp(62), dp(62));
-        amb.topMargin = dp(20);
+        mid.addView(icon(R.drawable.mute, FG, "Wycisz", send("KEY_MUTE")), new LinearLayout.LayoutParams(dp(60), dp(60)));
+        LinearLayout.LayoutParams amb = new LinearLayout.LayoutParams(dp(60), dp(60));
+        amb.topMargin = dp(18);
         mid.addView(icon(R.drawable.ambient, FG, "Ambient Mode", send("KEY_AMBIENT")), amb);
-        cell(r, mid, 80, 168);
-        cell(r, rocker("CH", "KEY_CHUP", "KEY_CHDOWN"), 80, 168);
+        cell(r, mid, 76, 150);
+        cell(r, rocker("CH", "KEY_CHUP", "KEY_CHDOWN"), 76, 150);
 
-        r = row(root, 52);
-        cell(r, icon(R.drawable.rew, FG, "Przewiń w tył", send("KEY_REWIND")), 72, 48);
-        cell(r, icon(R.drawable.play, FG, "Odtwarzaj", send("KEY_PLAY")), 72, 48);
-        cell(r, icon(R.drawable.pause, FG, "Pauza", send("KEY_PAUSE")), 72, 48);
-        cell(r, icon(R.drawable.ff, FG, "Przewiń w przód", send("KEY_FF")), 72, 48);
+        r = row(p, 46);
+        cell(r, icon(R.drawable.rew, FG, "Przewiń w tył", send("KEY_REWIND")), 72, 46);
+        cell(r, icon(R.drawable.play, FG, "Odtwarzaj", send("KEY_PLAY")), 72, 46);
+        cell(r, icon(R.drawable.pause, FG, "Pauza", send("KEY_PAUSE")), 72, 46);
+        cell(r, icon(R.drawable.ff, FG, "Przewiń w przód", send("KEY_FF")), 72, 46);
+        p.setPadding(0, 0, 0, dp(10));
+        return p;
+    }
 
-        appRow = row(root, 48);
+    private View scrolling(View content) {
+        ScrollView s = new ScrollView(this);
+        s.addView(content);
+        return s;
+    }
+
+    private View appsPage() {
+        LinearLayout p = box(LinearLayout.VERTICAL);
+        p.setPadding(0, 0, 0, dp(14));
+        appGrid = box(LinearLayout.VERTICAL);
+        p.addView(appGrid, new LinearLayout.LayoutParams(-1, -2));
         fillApps();
+        item(p, "Wszystkie aplikacje z TV", new Runnable() { public void run() { extras.allApps(); } });
+        item(p, "Makra", new Runnable() { public void run() { extras.macroList(); } });
+        p.addView(text("Przytrzymaj kafelek, żeby go zmienić lub usunąć.", 12, DIM), spaced(-2));
+        return scrolling(p);
+    }
 
-        ads = text("", 14, FG);
-        press(ads, new Runnable() { public void run() { toggleAds(); } }, false);
-        ads.setOnLongClickListener(new View.OnLongClickListener() {
-            public boolean onLongClick(View v) { pairYouTube(); return true; }
+    private LinearLayout.LayoutParams spaced(int height) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, height);
+        p.topMargin = dp(10);
+        return p;
+    }
+
+    private TextView item(LinearLayout parent, String label, Runnable action) {
+        TextView t = text(label, 15, FG);
+        t.setBackground(round(KEY, 20));
+        t.setMinHeight(dp(56));
+        t.setPadding(dp(14), dp(8), dp(14), dp(8));
+        press(t, action, false);
+        parent.addView(t, spaced(-2));
+        return t;
+    }
+
+    private void toggle(LinearLayout parent, String label, final String pref, boolean fallback, final Runnable changed) {
+        Switch s = new Switch(this);
+        s.setText(label);
+        s.setTextColor(FG);
+        s.setTextSize(15);
+        s.setBackground(round(CARD, 20));
+        s.setPadding(dp(16), dp(14), dp(16), dp(14));
+        s.setChecked(prefs.getBoolean(pref, fallback));
+        s.getThumbDrawable().setTint(accent);
+        s.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton b, boolean on) {
+                prefs.edit().putBoolean(pref, on).apply();
+                changed.run();
+            }
         });
-        LinearLayout.LayoutParams adsSize = new LinearLayout.LayoutParams(-1, dp(52));
-        adsSize.topMargin = dp(10);
-        root.addView(ads, 1, adsSize); // tuż pod nazwą TV, widoczne bez przewijania
+        parent.addView(s, spaced(-2));
+    }
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
-        scroll.setFillViewport(true);
-        scroll.addView(root);
-        return scroll;
+    private View settingsPage() {
+        LinearLayout p = box(LinearLayout.VERTICAL);
+        p.setPadding(0, 0, 0, dp(14));
+
+        ads = item(p, "", new Runnable() { public void run() { toggleAds(); } });
+        toggle(p, "Pomijaj wstawki sponsorskie", "ytSponsor", true, new Runnable() {
+            public void run() { if (prefs.getBoolean("ytOn", false)) startAds(); }
+        });
+        toggle(p, "Wyciszaj TV, gdy ktoś dzwoni", "callMute", false, new Runnable() {
+            public void run() {
+                if (prefs.getBoolean("callMute", false)
+                        && checkSelfPermission("android.permission.READ_PHONE_STATE") != PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{"android.permission.READ_PHONE_STATE"}, 2);
+            }
+        });
+        item(p, "Sparuj YouTube na TV", new Runnable() { public void run() { pairYouTube(); } });
+        item(p, "Wybierz telewizor", new Runnable() { public void run() { pickTv(); } });
+
+        p.addView(text("Kolor apki", 13, DIM), spaced(-2));
+        LinearLayout colors = row(p, 48);
+        for (int i = 0; i < ACCENTS.length; i++) {
+            final int index = i;
+            View dot = new View(this);
+            GradientDrawable g = round(ACCENTS[i], 22);
+            if (ACCENTS[i] == accent) g.setStroke(dp(3), FG);
+            dot.setBackground(g);
+            dot.setContentDescription("Kolor " + (i + 1));
+            press(dot, new Runnable() {
+                public void run() {
+                    prefs.edit().putInt("accent", index).apply();
+                    String name = title.getText().toString(), state = status.getText().toString();
+                    int color = status.getCurrentTextColor();
+                    setContentView(build());
+                    title.setText(name);
+                    status.setText(state);
+                    status.setTextColor(color);
+                    ui.removeCallbacks(showAds);
+                    showAds.run();
+                }
+            }, false);
+            cell(colors, dot, 44, 44);
+        }
+        return scrolling(p);
     }
 
     // ---------- Reklamy na YouTube ----------
@@ -537,7 +690,7 @@ public class MainActivity extends Activity {
             String state = AdSkipService.status.isEmpty() ? "włączone" : AdSkipService.status;
             if (AdSkipService.skipped > 0) state += " · pominięte: " + AdSkipService.skipped;
             ads.setText(on ? "Pomijaj reklamy: WŁ\n" + state : "Pomijaj reklamy na YouTube: WYŁ");
-            ads.setBackground(round(on ? 0xff1f5c40 : KEY, 24));
+            ads.setBackground(round(on ? 0xff1f5c40 : KEY, 20));
             ui.postDelayed(this, 1000);
         }
     };
@@ -775,7 +928,8 @@ public class MainActivity extends Activity {
         }
 
         @Override protected void onDraw(Canvas canvas) {
-            float c = getWidth() / 2f;
+            float c = Math.min(getWidth(), getHeight()) / 2f;
+            canvas.translate(getWidth() / 2f - c, getHeight() / 2f - c);
             float inner = c * 0.42f;
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(CARD);
@@ -785,7 +939,7 @@ public class MainActivity extends Activity {
                 canvas.drawArc(new RectF(0, 0, 2 * c, 2 * c), active * 90 - 45, 90, true, paint);
             paint.setColor(CARD);
             canvas.drawCircle(c, c, inner + dp(6), paint);
-            paint.setColor(active == 4 ? 0xff47474f : KEY);
+            paint.setColor(active == 4 ? 0xff47474f : accent);
             canvas.drawCircle(c, c, inner, paint);
 
             paint.setColor(FG);
@@ -810,8 +964,8 @@ public class MainActivity extends Activity {
 
         @Override public boolean onTouchEvent(MotionEvent e) {
             if (e.getAction() == MotionEvent.ACTION_DOWN) {
-                float c = getWidth() / 2f;
-                float x = e.getX() - c, y = e.getY() - c;
+                float c = Math.min(getWidth(), getHeight()) / 2f;
+                float x = e.getX() - getWidth() / 2f, y = e.getY() - getHeight() / 2f;
                 double dist = Math.hypot(x, y);
                 if (dist > c) return false;
                 getParent().requestDisallowInterceptTouchEvent(true);

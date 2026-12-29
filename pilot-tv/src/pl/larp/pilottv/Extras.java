@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.text.InputType;
 import android.widget.EditText;
 import android.widget.Toast;
@@ -13,17 +12,16 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Okna: lista aplikacji, skróty, makra, opcje. */
+/** Okna: lista aplikacji, skróty, makra. */
 final class Extras {
     private final Activity activity;
     private final SharedPreferences prefs;
-    private final Runnable appsChanged, pairYouTube;
+    private final Runnable appsChanged;
 
-    Extras(Activity activity, Runnable appsChanged, Runnable pairYouTube) {
+    Extras(Activity activity, Runnable appsChanged) {
         this.activity = activity;
         this.prefs = Remote.prefs(activity);
         this.appsChanged = appsChanged;
-        this.pairYouTube = pairYouTube;
     }
 
     private void toast(final String text) {
@@ -88,15 +86,40 @@ final class Extras {
         return Apps.fromJson(prefs.getString("apps", ""));
     }
 
-    void changeShortcut(final int index) {
-        pickApp("Skrót nr " + (index + 1), new Picked() {
+    void addShortcut() {
+        pickApp("Dodaj skrót", new Picked() {
             public void app(Apps.App app) {
                 List<Apps.App> apps = shortcuts();
-                if (index < apps.size()) apps.set(index, app);
-                prefs.edit().putString("apps", Apps.toJson(apps)).apply();
-                appsChanged.run();
+                apps.add(app);
+                save(apps);
             }
         });
+    }
+
+    void changeShortcut(final int index) {
+        new AlertDialog.Builder(activity).setTitle(shortcuts().get(index).name)
+                .setItems(new CharSequence[]{"Zmień na inną", "Usuń z listy"}, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int what) {
+                        if (what == 1) {
+                            List<Apps.App> apps = shortcuts();
+                            apps.remove(index);
+                            save(apps);
+                            return;
+                        }
+                        pickApp("Zmień skrót", new Picked() {
+                            public void app(Apps.App app) {
+                                List<Apps.App> apps = shortcuts();
+                                apps.set(index, app);
+                                save(apps);
+                            }
+                        });
+                    }
+                }).show();
+    }
+
+    private void save(List<Apps.App> apps) {
+        prefs.edit().putString("apps", Apps.toJson(apps)).apply();
+        appsChanged.run();
     }
 
     // ---------- Makra ----------
@@ -218,26 +241,5 @@ final class Extras {
                 }
             }
         }).start();
-    }
-
-    // ---------- Opcje ----------
-
-    void options() {
-        String[] items = {"Pomijaj wstawki sponsorskie (przy pomijaniu reklam)", "Wyciszaj TV, gdy ktoś dzwoni"};
-        final String[] keys = {"ytSponsor", "callMute"};
-        boolean[] checked = {prefs.getBoolean(keys[0], true), prefs.getBoolean(keys[1], false)};
-        new AlertDialog.Builder(activity).setTitle("Opcje")
-                .setMultiChoiceItems(items, checked, new DialogInterface.OnMultiChoiceClickListener() {
-                    public void onClick(DialogInterface d, int i, boolean on) {
-                        prefs.edit().putBoolean(keys[i], on).apply();
-                        if (i == 1 && on && activity.checkSelfPermission("android.permission.READ_PHONE_STATE")
-                                != PackageManager.PERMISSION_GRANTED)
-                            activity.requestPermissions(new String[]{"android.permission.READ_PHONE_STATE"}, 2);
-                    }
-                })
-                .setNeutralButton("Sparuj YouTube", new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int w) { pairYouTube.run(); }
-                })
-                .setPositiveButton("Gotowe", null).show();
     }
 }
