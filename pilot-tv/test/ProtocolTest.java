@@ -23,6 +23,16 @@ public class ProtocolTest {
         check(!tv.connected(), "wykrycie zerwania");
         tv.key("KEY_HOME");
         check(tv.connected(), "ponowne połączenie");
+        SamsungTv.upnpPort = SamsungTv.restPort;
+        check(!SamsungTv.isMuted("127.0.0.1"), "UPnP: nie wyciszony");
+        SamsungTv.setMute("127.0.0.1", true);
+        check(SamsungTv.isMuted("127.0.0.1"), "UPnP: wyciszony");
+        java.util.List<Apps.App> apps = Apps.installed(tv);
+        check(apps.size() == 2 && apps.get(0).name.equals("CDA"), "lista aplikacji");
+        check(Apps.fromJson(Apps.toJson(apps)).get(1).id.equals("111299001912"), "zapis skrótów");
+        check("dQw4w9WgXcQ".equals(YouTubeLounge.videoId("Zobacz https://youtu.be/dQw4w9WgXcQ?si=x")), "link krótki");
+        check("dQw4w9WgXcQ".equals(YouTubeLounge.videoId("https://m.youtube.com/watch?app=m&v=dQw4w9WgXcQ")), "link długi");
+        check(YouTubeLounge.videoId("https://example.com") == null, "obcy link");
         tv.move(12, -7);
         Thread.sleep(300);
         tv.disconnect();

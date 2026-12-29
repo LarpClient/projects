@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal"
+    android:background="@drawable/widget_bg" android:padding="6dp">
+    <ImageButton android:id="@+id/w_power" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:src="@drawable/power" android:tint="#E5484D" android:background="@android:color/transparent" android:contentDescription="Zasilanie" />
+    <ImageButton android:id="@+id/w_down" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:src="@drawable/minus" android:background="@android:color/transparent" android:contentDescription="Ciszej" />
+    <ImageButton android:id="@+id/w_mute" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:src="@drawable/mute" android:background="@android:color/transparent" android:contentDescription="Wycisz" />
+    <ImageButton android:id="@+id/w_up" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:src="@drawable/plus" android:background="@android:color/transparent" android:contentDescription="Głośniej" />
+</LinearLayout>

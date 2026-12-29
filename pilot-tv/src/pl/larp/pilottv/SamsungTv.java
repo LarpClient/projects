@@ -3,17 +3,21 @@ package pl.larp.pilottv;
 import java.io.*;
 import java.net.*;
 import android.util.Base64;
+import java.util.concurrent.*;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Protokół telewizorów Samsung (Tizen, 2016+). Wszystkie metody blokują. */
 final class SamsungTv {
     static int wsPort = 8002;
     static int restPort = 8001;
+    static int upnpPort = 9197;
 
     final String host;
     String token;
     String fingerprint;
     private volatile MiniWebSocket ws;
+    private final BlockingQueue<JSONArray> appLists = new LinkedBlockingQueue<JSONArray>();
 
     SamsungTv(String host, String token, String fingerprint) {
         this.host = host;
@@ -53,7 +57,7 @@ final class SamsungTv {
         Thread reader = new Thread(new Runnable() {
             public void run() {
                 try {
-                    while (true) s.read();
+                    while (true) received(s.read());
                 } catch (IOException e) {
                     drop(s);
                 }
@@ -61,6 +65,74 @@ final class SamsungTv {
         });
         reader.setDaemon(true);
         reader.start();
+    }
+
+    private void received(String text) {
+        try {
+            JSONObject msg = new JSONObject(text);
+            if (msg.optString("event").equals("ed.installedApp.get"))
+                appLists.add(msg.getJSONObject("data").getJSONArray("data"));
+        } catch (Exception ignored) { }
+    }
+
+    /** null, jeśli TV nie odpowiada na to pytanie (zależy od modelu). */
+    JSONArray installedApps(int timeoutMs) throws Exception {
+        connect();
+        appLists.clear();
+        JSONObject p = new JSONObject().put("event", "ed.installedApp.get").put("to", "host");
+        ws.send(new JSONObject().put("method", "ms.channel.emit").put("params", p).toString());
+        return appLists.poll(timeoutMs, TimeUnit.MILLISECONDS);
+    }
+
+    /** Stan aplikacji (name, running, visible); wyjątek, gdy jej nie ma. */
+    static JSONObject app(String host, String appId) throws Exception {
+        HttpURLConnection c = open(host, "/api/v2/applications/" + appId, 2000);
+        try (InputStream in = c.getInputStream()) {
+            return new JSONObject(text(in));
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private static String text(InputStream in) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) > 0 && b.size() < 65536) b.write(buf, 0, n);
+        return b.toString("UTF-8");
+    }
+
+    private static String upnp(String host, String action, String extra) throws IOException {
+        String service = "urn:schemas-upnp-org:service:RenderingControl:1";
+        byte[] body = ("<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" "
+                + "s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:" + action + " xmlns:u=\""
+                + service + "\"><InstanceID>0</InstanceID><Channel>Master</Channel>" + extra + "</u:" + action
+                + "></s:Body></s:Envelope>").getBytes("UTF-8");
+        URL url = new URL("http://" + host + ":" + upnpPort + "/upnp/control/RenderingControl1");
+        HttpURLConnection c = (HttpURLConnection) url.openConnection(Proxy.NO_PROXY);
+        try {
+            c.setConnectTimeout(2000);
+            c.setReadTimeout(3000);
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"");
+            c.setRequestProperty("SOAPAction", "\"" + service + "#" + action + "\"");
+            try (OutputStream out = c.getOutputStream()) {
+                out.write(body);
+            }
+            try (InputStream in = c.getInputStream()) {
+                return text(in);
+            }
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    static boolean isMuted(String host) throws IOException {
+        return upnp(host, "GetMute", "").contains("<CurrentMute>1</CurrentMute>");
+    }
+
+    static void setMute(String host, boolean on) throws IOException {
+        upnp(host, "SetMute", "<DesiredMute>" + (on ? 1 : 0) + "</DesiredMute>");
     }
 
     private void drop(MiniWebSocket s) {

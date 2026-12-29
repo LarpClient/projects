@@ -4,6 +4,7 @@ import java.io.*;
 import java.net.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.regex.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -33,6 +34,15 @@ final class YouTubeLounge {
     private int offset = 1;
     private int volume = 100;
     private boolean mutedByUs, skipSent, gone;
+    /** Czy przewijać wstawki sponsorskie. */
+    volatile boolean sponsors;
+    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+    private ScheduledFuture<?> jump;
+    private String video = "";
+    private List<double[]> segments = new ArrayList<double[]>();
+    private double time, speed = 1;
+    private boolean playing;
+    private long timeAt;
 
     YouTubeLounge(String screenId, Listener listener) {
         this.screenId = screenId;
@@ -80,6 +90,7 @@ final class YouTubeLounge {
                 pause(Math.min(60000, retryMs * Math.max(1, failures)));
         }
         commands.shutdown();
+        timer.shutdownNow();
     }
 
     private synchronized void pause(int ms) {
@@ -215,20 +226,28 @@ final class YouTubeLounge {
         else if (type.equals("loungeScreenDisconnected")) {
             sid = gsession = token = null;
             gone = true;
+            stopJump();
             mutedByUs = false;
             listener.status("Otwórz YouTube na TV");
         } else if (data == null) {
             return;
         } else if (type.equals("onVolumeChanged")) {
             volume = data.optInt("volume", volume);
+        } else if (type.equals("onPlaybackSpeedChanged")) {
+            speed = Math.max(0.25, data.optDouble("playbackSpeed", 1));
+            schedule();
         } else if (type.equals("onStateChange") || type.equals("nowPlaying")) {
             if (data.optString("state").equals("1")) adEnded();
+            position(data);
         } else if (type.equals("adPlaying") || type.equals("onAdStateChange")) {
             boolean over = type.equals("onAdStateChange") && data.optString("adState").equals("0")
                     && !data.optString("currentTime").equals("0");
             if (over) {
                 adEnded();
-            } else if (data.optString("isSkipEnabled").equals("true")) {
+                return;
+            }
+            stopJump();
+            if (data.optString("isSkipEnabled").equals("true")) {
                 if (!skipSent) {
                     skipSent = true;
                     command("skipAd", null);
@@ -239,6 +258,90 @@ final class YouTubeLounge {
                 skipSent = false;
                 if (!mutedByUs) mute(true);
             }
+        }
+    }
+
+    private synchronized void position(JSONObject data) {
+        String id = data.optString("videoId");
+        if (!id.isEmpty() && !id.equals(video)) {
+            video = id;
+            segments = new ArrayList<double[]>();
+            fetch(id);
+        }
+        playing = data.optString("state").equals("1");
+        time = data.optDouble("currentTime", time);
+        timeAt = System.nanoTime();
+        schedule();
+    }
+
+    private void fetch(final String id) {
+        if (!sponsors || timer.isShutdown()) return;
+        timer.execute(new Runnable() {
+            public void run() {
+                try {
+                    List<double[]> found = SponsorBlock.segments(id);
+                    synchronized (YouTubeLounge.this) {
+                        if (id.equals(video)) {
+                            segments = found;
+                            schedule();
+                        }
+                    }
+                } catch (Exception ignored) {
+                    // bez bazy film po prostu leci dalej
+                }
+            }
+        });
+    }
+
+    private synchronized void stopJump() {
+        playing = false;
+        if (jump != null) jump.cancel(false);
+    }
+
+    private synchronized void schedule() {
+        if (jump != null) jump.cancel(false);
+        if (!sponsors || !playing || timer.isShutdown()) return;
+        double now = time + (System.nanoTime() - timeAt) / 1e9 * speed;
+        final double[] s = SponsorBlock.next(segments, now);
+        if (s == null) return;
+        jump = timer.schedule(new Runnable() {
+            public void run() {
+                synchronized (YouTubeLounge.this) {
+                    if (!playing) return;
+                    Map<String, String> args = new LinkedHashMap<String, String>();
+                    args.put("newTime", String.valueOf(s[1]));
+                    command("seekTo", args);
+                    time = s[1];
+                    timeAt = System.nanoTime();
+                    schedule();
+                }
+            }
+        }, (long) (Math.max(0, s[0] - now) / speed * 1000), TimeUnit.MILLISECONDS);
+    }
+
+    /** ID filmu z linku udostępnionego przez YouTube. */
+    static String videoId(String text) {
+        if (text == null) return null;
+        Matcher m = Pattern.compile("(?:youtu\\.be/|youtube\\.com/(?:watch\\?(?:[^\\s#]*&)?v=|shorts/|live/|embed/))"
+                + "([A-Za-z0-9_-]{11})").matcher(text);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** Włącza film w YouTube na sparowanym TV. */
+    static void play(String screenId, String video) throws Exception {
+        YouTubeLounge l = new YouTubeLounge(screenId, new Listener() {
+            public void status(String text) { }
+            public void skipped() { }
+        });
+        try {
+            l.refresh();
+            l.connect();
+            l.command("setPlaylist", Collections.singletonMap("videoId", video));
+            l.commands.shutdown();
+            if (!l.commands.awaitTermination(20, TimeUnit.SECONDS)) throw new IOException("timeout");
+        } finally {
+            l.commands.shutdown();
+            l.timer.shutdownNow();
         }
     }
 

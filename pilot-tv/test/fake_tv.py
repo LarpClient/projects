@@ -3,6 +3,7 @@ import base64, hashlib, json, os, socket, ssl, struct, subprocess, sys, tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LOG = []
+MUTE = ["0"]
 
 
 class Rest(BaseHTTPRequestHandler):
@@ -14,6 +15,16 @@ class Rest(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
+        if "RenderingControl" in self.path:
+            body = self.rfile.read(int(self.headers["Content-Length"])).decode()
+            if "SetMute" in body:
+                MUTE[0] = body.split("<DesiredMute>")[1][0]
+            out = f"<CurrentMute>{MUTE[0]}</CurrentMute>".encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+            return
         LOG.append("launch " + self.path.rsplit("/", 1)[1])
         self.send_response(200)
         self.send_header("Content-Length", "0")
@@ -58,6 +69,10 @@ def client(ctx, raw):
             mask = recv(f, 4)
             data = bytes(x ^ mask[i % 4] for i, x in enumerate(recv(f, n)))
             p = json.loads(data)["params"]
+            if p.get("event") == "ed.installedApp.get":
+                send(c, {"event": "ed.installedApp.get", "data": {"data": [
+                    {"appId": "111299001912", "name": "YouTube"}, {"appId": "x.cda", "name": "CDA"}]}})
+                continue
             if p.get("DataOfCmd") == "DROP":
                 c.shutdown(socket.SHUT_RDWR)
                 return

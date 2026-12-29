@@ -2,6 +2,7 @@ package pl.larp.pilottv;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -18,6 +19,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.RecognizerIntent;
 import android.text.InputType;
 import android.view.*;
 import android.widget.*;
@@ -39,6 +41,8 @@ public class MainActivity extends Activity {
     private float moveX, moveY;
     private View dpad, touchpad;
     private TextView ads;
+    private LinearLayout appRow;
+    private Extras extras;
 
     /** Akcja na TV wykonywana w tle. */
     private interface Job { void run(SamsungTv t) throws Exception; }
@@ -48,6 +52,8 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("tv", MODE_PRIVATE);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
+        extras = new Extras(this, new Runnable() { public void run() { fillApps(); } },
+                new Runnable() { public void run() { pairYouTube(); } });
         setContentView(build());
         load();
         if (tv == null) pickTv();
@@ -386,12 +392,62 @@ public class MainActivity extends Activity {
         return l;
     }
 
-    private View app(String name, int color, final String id) {
-        TextView t = text(name, 13, Color.WHITE);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setBackground(round(color, 14));
-        press(t, new Runnable() { public void run() { launch(id); } }, false);
-        return t;
+    /** Skróty na dole; przytrzymanie zmienia aplikację. */
+    private void fillApps() {
+        appRow.removeAllViews();
+        List<Apps.App> apps = extras.shortcuts();
+        for (int i = 0; i < apps.size(); i++) {
+            final Apps.App a = apps.get(i);
+            final int index = i;
+            TextView t = text(a.name, 13, Color.WHITE);
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setMaxLines(1);
+            t.setBackground(round(colorFor(a.name), 14));
+            press(t, new Runnable() { public void run() { launch(a.id); } }, false);
+            t.setOnLongClickListener(new View.OnLongClickListener() {
+                public boolean onLongClick(View v) {
+                    extras.changeShortcut(index);
+                    return true;
+                }
+            });
+            cell(appRow, t, 80, 46);
+        }
+    }
+
+    private static int colorFor(String name) {
+        if (name.startsWith("YouTube")) return 0xffc4161c;
+        if (name.startsWith("Netflix")) return 0xff831010;
+        if (name.startsWith("Prime")) return 0xff1369a8;
+        if (name.startsWith("Disney")) return 0xff14307a;
+        if (name.startsWith("Spotify")) return 0xff147a3d;
+        return KEY;
+    }
+
+    private void voice() {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Powiedz, co wpisać na TV");
+        try {
+            startActivityForResult(i, 3);
+        } catch (ActivityNotFoundException e) {
+            setStatus("Brak rozpoznawania mowy w telefonie", RED);
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (request != 3 || result != RESULT_OK || data == null) return;
+        ArrayList<String> heard = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (heard == null || heard.isEmpty()) return;
+        final String s = heard.get(0);
+        Toast.makeText(this, "Wpisuję: " + s, Toast.LENGTH_SHORT).show();
+        run(new Job() { public void run(SamsungTv t) throws Exception { t.text(s); } });
+    }
+
+    private void tool(LinearLayout r, String label, Runnable action) {
+        TextView t = text(label, 13, FG);
+        t.setBackground(round(KEY, 20));
+        press(t, action, false);
+        cell(r, t, 80, 40);
     }
 
     private View build() {
@@ -409,6 +465,12 @@ public class MainActivity extends Activity {
         press(header, new Runnable() { public void run() { pickTv(); } }, false);
         root.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
+        LinearLayout tools = row(root, 40);
+        tool(tools, "Głos", new Runnable() { public void run() { voice(); } });
+        tool(tools, "Aplikacje", new Runnable() { public void run() { extras.allApps(); } });
+        tool(tools, "Makra", new Runnable() { public void run() { extras.macroList(); } });
+        tool(tools, "Opcje", new Runnable() { public void run() { extras.options(); } });
+
         LinearLayout r = row(root, 64);
         cell(r, icon(R.drawable.power, RED, "Zasilanie", new Runnable() { public void run() { power(); } }), 56, 56);
         cell(r, icon(R.drawable.source, FG, "Źródło", send("KEY_SOURCE")), 56, 56);
@@ -416,13 +478,13 @@ public class MainActivity extends Activity {
         cell(r, icon(R.drawable.grid, FG, "Więcej", new Runnable() { public void run() { moreDialog(); } }), 56, 56);
         cell(r, icon(R.drawable.mouse, FG, "Myszka", new Runnable() { public void run() { toggleMouse(); } }), 56, 56);
 
-        LinearLayout.LayoutParams pad = new LinearLayout.LayoutParams(dp(250), dp(250));
+        LinearLayout.LayoutParams pad = new LinearLayout.LayoutParams(dp(220), dp(220));
         pad.topMargin = dp(16);
         dpad = new DPad(this);
         touchpad = touchpad();
         touchpad.setVisibility(View.GONE);
         FrameLayout center = new FrameLayout(this);
-        center.addView(dpad, new FrameLayout.LayoutParams(dp(250), dp(250), Gravity.CENTER));
+        center.addView(dpad, new FrameLayout.LayoutParams(dp(220), dp(220), Gravity.CENTER));
         center.addView(touchpad, new FrameLayout.LayoutParams(-1, -1));
         pad.width = -1;
         root.addView(center, pad);
@@ -448,11 +510,8 @@ public class MainActivity extends Activity {
         cell(r, icon(R.drawable.pause, FG, "Pauza", send("KEY_PAUSE")), 72, 48);
         cell(r, icon(R.drawable.ff, FG, "Przewiń w przód", send("KEY_FF")), 72, 48);
 
-        r = row(root, 48);
-        cell(r, app("YouTube", 0xffc4161c, "111299001912"), 80, 46);
-        cell(r, app("Netflix", 0xff831010, "3201907018807"), 80, 46);
-        cell(r, app("Prime", 0xff1369a8, "3201910019365"), 80, 46);
-        cell(r, app("Disney+", 0xff14307a, "3201901017640"), 80, 46);
+        appRow = row(root, 48);
+        fillApps();
 
         ads = text("", 14, FG);
         press(ads, new Runnable() { public void run() { toggleAds(); } }, false);
@@ -487,6 +546,11 @@ public class MainActivity extends Activity {
         super.onResume();
         if (prefs.getBoolean("ytOn", false)) startAds();
         showAds.run();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus && prefs.getBoolean("ytOn", false)) startService(new Intent(this, AdSkipService.class));
     }
 
     @Override protected void onPause() {

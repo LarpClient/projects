@@ -35,13 +35,16 @@ public class AdSkipService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         SharedPreferences prefs = getSharedPreferences("tv", MODE_PRIVATE);
         String screen = prefs.getString("ytScreen", "");
-        startForeground(ID, notification("Łączenie z YouTube…"));
+        startForeground(ID, notification(status.isEmpty() ? "Łączenie z YouTube…" : status));
         if ((intent != null && STOP.equals(intent.getAction())) || screen.isEmpty()) {
             prefs.edit().putBoolean("ytOn", false).apply();
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (lounge != null && screen.equals(screenId)) return START_STICKY;
+        if (lounge != null && screen.equals(screenId)) {
+            lounge.sponsors = prefs.getBoolean("ytSponsor", true);
+            return START_STICKY;
+        }
         stopLounge();
         screenId = screen;
         lock();
@@ -52,6 +55,7 @@ public class AdSkipService extends Service {
                 show("Pomijanie działa");
             }
         });
+        lounge.sponsors = prefs.getBoolean("ytSponsor", true);
         final YouTubeLounge current = lounge;
         new Thread(new Runnable() { public void run() { current.run(); } }).start();
         return START_STICKY;
